@@ -1,0 +1,1090 @@
+==> /home/muwmix/repos/YumaPlayer/app/src/main/kotlin/moe/rukamori/archivetune/ui/component/lyrics/LyricsEnhanced.kt <==
+/*
+ * YumaPlayer (2026) | Modified work by MuwMix
+ * ArchiveTune (2026) | Original work by © Rukamori
+ * GPL-3.0 License | Contributors: see git history
+ */
+
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
+
+package moe.rukamori.archivetune.ui.component.lyrics
+
+import android.app.Activity
+import android.view.WindowManager
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import moe.rukamori.archivetune.LocalAnimationsDisabled
+import moe.rukamori.archivetune.constants.AppLanguageKey
+import moe.rukamori.archivetune.constants.SYSTEM_DEFAULT
+import moe.rukamori.archivetune.ui.ParsedLyricsState
+import moe.rukamori.archivetune.ui.main.LocalPlayerConnection
+import moe.rukamori.archivetune.ui.component.shareLyricsAsText
+import moe.rukamori.archivetune.utils.rememberPreference
+
+val LocalParsedLyrics = staticCompositionLocalOf<StateFlow<ParsedLyricsState>?> { null }
+
+@Composable
+fun LyricsEnhanced(
+    sliderPositionProvider: () -> Long?,
+    lyricsSyncOffset: Int,
+    modifier: Modifier = Modifier,
+    textColorOverride: Color? = null,
+    lyricsLineBlurOverride: Boolean? = null,
+    isReadyToParse: Boolean = true,
+    isLyricsVisible: Boolean = true,
+    lazyListState: LazyListState? = null,
+    bottomOverlayPadding: Dp = 0.dp,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val player = playerConnection.player
+    val context = LocalContext.current
+    val animationsDisabled = LocalAnimationsDisabled.current
+
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val playbackParameters by playerConnection.playbackParameters.collectAsState()
+    val isPlaying by playerConnection.isPlaying.collectAsState()
+
+    val styleState = rememberLyricsStyleState(
+        textColorOverride = textColorOverride,
+        lyricsLineBlurOverride = lyricsLineBlurOverride,
+    )
+
+    var showShareDialog by remember { mutableStateOf(false) }
+    var shareDialogData by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var showShareImageDialog by remember { mutableStateOf(false) }
+
+    val parsedLyricsFlow = LocalParsedLyrics.current
+    val fallbackParsedLyrics = remember { MutableStateFlow(ParsedLyricsState()) }
+    val parsedLyricsState by (parsedLyricsFlow ?: fallbackParsedLyrics).collectAsStateWithLifecycle()
+    val currentTrackId = mediaMetadata?.id.orEmpty()
+    val isMatchingTrack = parsedLyricsState.trackId == currentTrackId || parsedLyricsState.trackId.isEmpty()
+    val lyrics = if (isMatchingTrack) parsedLyricsState.rawLyrics else null
+    val showTranslations = styleState.showLyricsTranslation
+    val lyricsSessionKey =
+        remember(currentTrackId, lyrics) {
+            currentTrackId to lyrics
+        }
+
+    val isSynced = isMatchingTrack && parsedLyricsState.isSynced
+    val isTtmlFormat = isMatchingTrack && parsedLyricsState.isTtmlFormat
+    val isParsing = !isMatchingTrack || parsedLyricsState.isParsing
+    val lyricsEntries = if (isMatchingTrack) parsedLyricsState.entries else emptyList()
+    val songwriters = if (isMatchingTrack) parsedLyricsState.writers else emptyList()
+
+    var romanizedLines by remember(lyricsSessionKey) { mutableStateOf<Map<Int, List<String?>>>(emptyMap()) }
+
+    LyricsRomanizationEffect(
+        lyricsEntries = lyricsEntries,
+        isTtmlFormat = isTtmlFormat,
+        romanizationPreferences = styleState.romanizationPreferences,
+        isReadyToParse = isReadyToParse,
+        onRomanizationMap = { map ->
+            romanizedLines = map
+        },
+    )
+
+    val defaultListState = key(lyricsSessionKey) { rememberLazyListState() }
+    val listState = lazyListState ?: defaultListState
+
+    val timingState =
+        rememberLyricsTimingState(
+            player = player,
+            lyricsSessionKey = lyricsSessionKey,
+            listState = listState,
+        )
+
+    val (appLanguage) = rememberPreference(AppLanguageKey, defaultValue = SYSTEM_DEFAULT)
+    val targetLanguageTag =
+        remember(context, appLanguage) {
+            appLanguage
+                .takeIf { it != SYSTEM_DEFAULT && it.isNotBlank() }
+                ?: context.resources.configuration.locales
+                    .takeUnless { it.isEmpty }
+                    ?.get(0)
+                    ?.toLanguageTag()
+        }
+
+    val yumaDocument =
+        remember(
+            lyricsEntries,
+            songwriters,
+            styleState.romanizationPreferences,
+            romanizedLines,
+            targetLanguageTag,
+        ) {
+            lyricsEntries.toYumaLyricsDocument(
+                romanizationPreferences = styleState.romanizationPreferences,
+                romanizedLines = romanizedLines,
+                songwriters = songwriters,
+                targetLanguageTag = targetLanguageTag,
+            )
+        }
+
+    val selectionState =
+        rememberLyricsSelectionState(
+            context = context,
+            mediaMetadata = mediaMetadata,
+            lyricsEntries = lyricsEntries,
+            isSynced = isSynced,
+            showTranslations = showTranslations,
+            yumaDocument = yumaDocument,
+            onShareLyrics = { data ->
+                shareDialogData = data
+                showShareDialog = true
+            },
+        )
+
+    val yumaStyle =
+        remember(
+            styleState.lyricsTextSize,
+            styleState.lyricsLineBlur,
+            isReadyToParse,
+            showTranslations,
+            styleState.showLyricsRomanization,
+            styleState.romanizationPreferences.isEnabled,
+            styleState.textColor,
+            styleState.lyricsFontFamily,
+            styleState.lyricsLineSpacing,
+            isTtmlFormat,
+        ) {
+            YumaLyricsStyle(
+                textScale = (styleState.lyricsTextSize / 26f).coerceIn(0.6f, 1.5f),
+                alignment = if (isTtmlFormat) YumaLyricsAlignment.AutoByAgent else YumaLyricsAlignment.Start,
+                blurEnabled = styleState.lyricsLineBlur && isReadyToParse,
+                showTranslation = showTranslations,
+                showRomanization = styleState.showLyricsRomanization && styleState.romanizationPreferences.isEnabled,
+                textColor = styleState.textColor,
+                fontFamily = styleState.lyricsFontFamily,
+                lineSpacingMultiplier = styleState.lyricsLineSpacing,
+            )
+        }
+
+    val yumaPositionState = rememberYumaLyricsPositionMs(
+        currentPositionProvider = { sliderPositionProvider() ?: player.currentPosition },
+        isPlaying = isPlaying && isReadyToParse && isLyricsVisible,
+        isWordSynced = yumaDocument.isWordSynced,
+        playbackSpeed = playbackParameters.speed,
+        syncOffsetMs = lyricsSyncOffset,
+        sessionKey = lyricsSessionKey,
+        animationsDisabled = animationsDisabled,
+        timingTokens = yumaStyle.tokens.timing,
+    )
+
+    val activity = context as? Activity
+    DisposableEffect(Unit) {
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    LyricsDisplayView(
+        lyrics = lyrics,
+        isParsing = isParsing,
+        lyricsSessionKey = lyricsSessionKey,
+        isSynced = isSynced,
+        plainLyrics = selectionState.plainLyrics,
+        listState = listState,
+        selectedLineKeySet = selectionState.selectedLineKeySet,
+        textColor = styleState.textColor,
+        normalTextStyle = styleState.normalTextStyle,
+        onPlainLineClicked = selectionState.onPlainLineClicked,
+        onPlainLinePressed = selectionState.onPlainLinePressed,
+        yumaDocument = yumaDocument,
+        yumaPositionMsProvider = { yumaPositionState.value },
+        yumaStyle = yumaStyle,
+        autoScrollEnabled = styleState.lyricsScroll,
+        onYumaSeek = { positionMs ->
+            if (styleState.lyricsClick) {
+                timingState.seekTo(positionMs)
+            }
+        },
+        onYumaLineLongPress = selectionState.onYumaLinePressed,
+        bottomOverlayPadding = bottomOverlayPadding,
+        modifier = modifier,
+    )
+
+    if (selectionState.isSelectionModeActive && selectionState.selectionLines.isNotEmpty()) {
+        LyricsSelectionBottomSheet(
+            lines = selectionState.selectionLines,
+            selectedLineKeys = selectionState.selectedLineKeySet,
+            onToggleLine = selectionState.toggleSelectedLine,
+            onDismissRequest = selectionState.dismissSelection,
+            onShareSelected = selectionState.shareSelectedLyrics,
+        )
+    }
+
+    LyricsShareChoiceDialog(
+        showShareDialog = showShareDialog,
+        onDismissShareDialog = { showShareDialog = false },
+        showShareImageDialog = showShareImageDialog,
+        onDismissShareImageDialog = { showShareImageDialog = false },
+        shareDialogData = shareDialogData,
+        mediaMetadata = mediaMetadata,
+        onShareText = { payload ->
+            shareLyricsAsText(
+                context = context,
+                payload = payload,
+                songId = mediaMetadata?.id,
+            )
+        },
+        onOpenShareImage = { data ->
+            shareDialogData = data
+            showShareImageDialog = true
+        },
+    )
+}
+
+==> /home/muwmix/repos/YumaPlayer/app/src/main/kotlin/moe/rukamori/archivetune/ui/component/lyrics/LyricsDisplayView.kt <==
+/*
+ * YumaPlayer (2026) | Modified work by MuwMix
+ * ArchiveTune (2026) | Original work by © Rukamori
+ * GPL-3.0 License | Contributors: see git history
+ */
+
+package moe.rukamori.archivetune.ui.component.lyrics
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
+import moe.rukamori.archivetune.ui.component.shimmer.ShimmerHost
+import moe.rukamori.archivetune.ui.component.shimmer.TextPlaceholder
+
+@Composable
+internal fun LyricsDisplayView(
+    lyrics: String?,
+    isSynced: Boolean,
+    plainLyrics: PlainLyrics,
+    listState: LazyListState,
+    selectedLineKeySet: Set<String>,
+    textColor: Color,
+    normalTextStyle: TextStyle,
+    onPlainLineClicked: (String) -> Unit,
+    onPlainLinePressed: (String) -> Unit,
+    isParsing: Boolean = false,
+    yumaDocument: YumaLyricsDocument = YumaLyricsDocument(emptyList()),
+    lyricsSessionKey: Any = yumaDocument,
+    yumaPositionMsProvider: () -> Long = { 0L },
+    yumaStyle: YumaLyricsStyle = YumaLyricsStyle(),
+    autoScrollEnabled: Boolean = true,
+    onYumaSeek: (Long) -> Unit = {},
+    onYumaLineLongPress: ((YumaLyricsLine) -> Unit)? = null,
+    bottomOverlayPadding: Dp = 0.dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize().padding(bottom = 12.dp),
+    ) {
+        when {
+            lyrics == LYRICS_NOT_FOUND -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.lyrics_not_found),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = textColor.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            lyrics == null || isParsing -> {
+                ShimmerHost { repeat(6) { TextPlaceholder() } }
+            }
+
+            isSynced && yumaDocument.lines.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.lyrics_not_found),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = textColor.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            !isSynced && plainLyrics.items.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.lyrics_not_found),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = textColor.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            !isSynced -> {
+                PlainLyricsView(
+                    lines = plainLyrics,
+                    listState = listState,
+                    selectedLineKeys = selectedLineKeySet,
+                    textColor = textColor,
+                    textStyle = normalTextStyle,
+                    onLineClicked = onPlainLineClicked,
+                    onLinePressed = onPlainLinePressed,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                )
+            }
+
+            else -> {
+                YumaKaraokeView(
+                    document = yumaDocument,
+                    positionMsProvider = yumaPositionMsProvider,
+                    sessionKey = lyricsSessionKey,
+                    style = yumaStyle,
+                    autoScrollEnabled = autoScrollEnabled,
+                    resumeAutoscrollLabel = stringResource(R.string.resume_autoscroll),
+                    writtenByFormat = stringResource(R.string.written_by),
+                    bottomOverlayPadding = bottomOverlayPadding,
+                    listState = listState,
+                    onSeek = onYumaSeek,
+                    onLineLongPress = onYumaLineLongPress,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+==> /home/muwmix/repos/YumaPlayer/designsystem/src/main/kotlin/moe/rukamori/archivetune/ui/component/lyrics/YumaLyricsStyle.kt <==
+/*
+ * YumaPlayer (2026) | Original work by MuwMix
+ * GPL-3.0 License | Contributors: see git history
+ */
+
+package moe.rukamori.archivetune.ui.component.lyrics
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+
+@Immutable
+data class YumaCubicBezier(
+    val x1: Float,
+    val y1: Float,
+    val x2: Float,
+    val y2: Float,
+)
+
+@Immutable
+data class TimingTokens(
+    val richsyncOffsetMs: Long = 150L,
+    val lineOffsetMs: Long = 115L,
+    val scrollOffsetMs: Long = 500L,
+    val earlyScrollMs: Long = 540L,
+    val endingThresholdMs: Long = 500L,
+    val timeJumpMs: Long = 500L,
+    val swipeLeadRatio: Float = 0.1f,
+    val swipeDurationRatio: Float = 1.6f,
+    val swipeStart: Pair<Float, Float> = -0.2f to 1.4f,
+    val swipeEnd: Pair<Float, Float> = -0.1f to 1.5f,
+    val glowRatio: Float = 1.2f,
+    val glowMinSec: Float = 1.2f,
+    val exitFadeSec: Float = 0.5f,
+    val lineFadeSec: Float = 0.33f,
+    val lineStaggerSec: Float = 0.05f,
+    val decoEntrySec: Float = 0.35f,
+    val userScrollResumeSec: Float = 25f,
+    val minInstrumentalGapMs: Long = 5000L,
+    val instrumentalCollapseLeadSec: Float = 0.25f,
+    val instrumentalDotFadeInSec: Float = 0.15f,
+    val lineEndTailSec: Float = 0.05f,
+    val driftSnapThresholdMs: Long = 250L,
+    val driftCorrectionFactor: Float = 0.5f,
+    val backgroundEnterSec: Float = 0.25f,
+    val backgroundPreRevealSec: Float = 0.5f,
+    val backgroundHideDelaySec: Float = 0.15f,
+    val backgroundHideSec: Float = 0.5f,
+)
+
+@Immutable
+data class LetterWaveTokens(
+    val enabled: Boolean = true,
+    val crestEm: Float = 0.05f,
+    val settleEm: Float = 0.02f,
+    val secs: Float = 0.9f,
+    val emphasis: Float = 1.11f,
+    val longWordSecs: Float = 1.5f,
+    val crestFraction: Float = 0.4f,
+    val restScale: Float = 1.0f,
+)
+
+@Immutable
+data class WobbleTokens(
+    val enabled: Boolean = true,
+    val secs: Float = 1.0f,
+    val peakTranslateEm: Float = 0.05f,
+    val peakScaleX: Float = 1.025f,
+)
+
+@Immutable
+data class WordBounceTokens(
+    val liftEm: Float = 0f,
+    val scale: Float = 1f,
+    val secs: Float = 0.35f,
+    val settleEm: Float = 0f,
+    val spring: Boolean = false,
+    val durRatio: Float = 0f,
+    val sideEm: Float = 0f,
+    val fromAlpha: Float = 0f,
+)
+
+@Immutable
+data class MotionTokens(
+    val ease: YumaCubicBezier = YumaCubicBezier(0.25f, 0.1f, 0.25f, 1.0f),
+    val easeIn: YumaCubicBezier = YumaCubicBezier(0.42f, 0.0f, 1.0f, 1.0f),
+    val easeOut: YumaCubicBezier = YumaCubicBezier(0.0f, 0.0f, 0.58f, 1.0f),
+    val easeInOut: YumaCubicBezier = YumaCubicBezier(0.42f, 0.0f, 0.58f, 1.0f),
+    val scrollEase: YumaCubicBezier = YumaCubicBezier(0.86f, 0.0f, 0.2f, 1.0f),
+    val decoEase: YumaCubicBezier = YumaCubicBezier(0.25f, 1.0f, 0.5f, 1.0f),
+    val restScale: Float = 0.95f,
+    val activeScale: Float = 1.0f,
+    val scaleSecs: Float = 0.166f,
+    val opacityTransitionSecs: Float = 0.2f,
+    val blurTransitionSecs: Float = 0.2f,
+    val scrollBaseSecs: Float = 0.75f,
+    val userScrollDampSec: Float = 0.15f,
+    val letterWave: LetterWaveTokens = LetterWaveTokens(),
+    val wobble: WobbleTokens = WobbleTokens(),
+    val wordBounce: WordBounceTokens? = null,
+)
+
+@Immutable
+data class LineDistanceStyle(
+    val alpha: Float,
+    val blurFraction: Float,
+)
+
+@Immutable
+data class VisualTokens(
+    val anchorRatio: Float = 0.37f,
+    val dimAlpha: Float = 0.30f,
+    val activeAlpha: Float = 1.0f,
+    val glowAlpha: Float = 0.5f,
+    val longGlowAlpha: Float = 0.5f,
+    val glowRemRatio: Float = 0.8f / 3.0f,
+    val glowInvisibleAlpha: Float = 0.5f / 255f,
+    val lineHeightMultiplier: Float = 1.333f,
+    val baseFontSizeSp: Float = 26f,
+    val lineVerticalPaddingEm: Float = 0.28f,
+    val longGroupMaxChars: Int = 20,
+    val backgroundEm: Float = 0.75f,
+    val backgroundAlpha: Float = 0.78f,
+    val backgroundAlphaFadeFloor: Float = 0.35f,
+    val backgroundGapEm: Float = 0.1f,
+    val backgroundSlideEm: Float = 0.25f,
+    val romanizationScale: Float = 1.6f / 3.0f,
+    val romanizationAlpha: Float = 0.6f,
+    val romanizationPill: Boolean = true,
+    val romanizationPillFillAlpha: Float = 0.05f,
+    val romanizationPillStrokeAlpha: Float = 0.10f,
+    val romanizationPillPadXEm: Float = 0.25f,
+    val romanizationPillPadYEm: Float = 0.25f / 3.0f,
+    val translationScale: Float = 2.0f / 3.0f,
+    val translationAlpha: Float = 0.6f,
+    val decoGapEm: Float = 1.0f / 6.0f,
+    val creditsAlphaRest: Float = 0.2f,
+    val creditsAlphaFocused: Float = 0.85f,
+    val instrumentalDotFloatEm: Float = 0.06f,
+    val instrumentalDotWavePeriodSec: Float = 1.8f,
+    val instrumentalDotPhaseOffsetRad: Float = 1.0f,
+    val instrumentalDotPulseScale: Float = 0.12f,
+    val instrumentalCollapseDropEm: Float = 0.35f,
+    val instrumentalDotSizeEm: Float = 0.38f,
+    val instrumentalDotGapEm: Float = 0.22f,
+    val decoEnterOffsetEm: Float = -0.4f,
+    val romanizationPillCornerEm: Float = 0.6f,
+    val listTopPaddingDp: Float = 24f,
+    val horizontalPaddingDp: Float = 16f,
+    val footerFontSizeSp: Float = 14f,
+    val footerVerticalPaddingDp: Float = 12f,
+    val topEdgeFadeDp: Float = 40f,
+    val bottomEdgeFadeDp: Float = 56f,
+    val past: List<LineDistanceStyle> = listOf(
+        LineDistanceStyle(alpha = 0.95f, blurFraction = 0.35f),
+        LineDistanceStyle(alpha = 0.85f, blurFraction = 0.67f),
+        LineDistanceStyle(alpha = 0.75f, blurFraction = 1.0f),
+    ),
+    val upcoming: List<LineDistanceStyle> = listOf(
+        LineDistanceStyle(alpha = 0.95f, blurFraction = 0.35f),
+        LineDistanceStyle(alpha = 0.85f, blurFraction = 0.67f),
+        LineDistanceStyle(alpha = 0.75f, blurFraction = 1.0f),
+    ),
+)
+
+@Immutable
+data class YumaLyricsTokens(
+    val timing: TimingTokens = TimingTokens(),
+    val motion: MotionTokens = MotionTokens(),
+    val visual: VisualTokens = VisualTokens(),
+) {
+    companion object {
+        val Default = YumaLyricsTokens()
+    }
+}
+
+@Immutable
+data class YumaLyricsStyle(
+    val textScale: Float = 1f,
+    val alignment: YumaLyricsAlignment = YumaLyricsAlignment.Start,
+    val blurEnabled: Boolean = true,
+    val maxBlurRadiusDp: Float = 4f,
+    val showTranslation: Boolean = true,
+    val showRomanization: Boolean = true,
+    val textColor: Color = Color.White,
+    val fontFamily: FontFamily? = null,
+    val fontWeight: FontWeight = FontWeight.Bold,
+    val lineSpacingMultiplier: Float = 1.333f,
+    val tokens: YumaLyricsTokens = YumaLyricsTokens.Default,
+)
+
+==> /home/muwmix/repos/YumaPlayer/designsystem/src/main/kotlin/moe/rukamori/archivetune/ui/component/lyrics/YumaLyricsMath.kt <==
+/*
+ * YumaPlayer (2026) | Original work by MuwMix
+ * GPL-3.0 License | Contributors: see git history
+ */
+
+package moe.rukamori.archivetune.ui.component.lyrics
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToLong
+import kotlin.math.sin
+
+internal fun YumaCubicBezier.at(x: Float): Float {
+    if (x <= 0f) return 0f
+    if (x >= 1f) return 1f
+
+    fun curve(t: Float, a: Float, b: Float): Float {
+        val u = 1f - t
+        return 3f * u * u * t * a + 3f * u * t * t * b + t * t * t
+    }
+
+    fun slope(t: Float, a: Float, b: Float): Float {
+        val u = 1f - t
+        return 3f * u * u * a + 6f * u * t * (b - a) + 3f * t * t * (1f - b)
+    }
+
+    var t = x
+    for (i in 0 until 8) {
+        val err = curve(t, x1, x2) - x
+        if (abs(err) < 1e-6f) {
+            return curve(t, y1, y2)
+        }
+        val d = slope(t, x1, x2)
+        if (abs(d) < 1e-6f) break
+        t = (t - err / d).coerceIn(0f, 1f)
+    }
+
+    var lo = 0f
+    var hi = 1f
+    t = x
+    for (i in 0 until 40) {
+        val v = curve(t, x1, x2)
+        if (abs(v - x) < 1e-6f) break
+        if (v < x) lo = t else hi = t
+        t = (lo + hi) * 0.5f
+    }
+    return curve(t, y1, y2)
+}
+
+internal fun lerpFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+internal fun isJoiningScript(text: String): Boolean =
+    text.any { ch ->
+        when (ch.code) {
+            in 0x0600..0x06FF,
+            in 0x0700..0x074F,
+            in 0x0750..0x077F,
+            in 0x0780..0x07BF,
+            in 0x0840..0x085F,
+            in 0x08A0..0x08FF,
+            in 0x1800..0x18AF,
+            in 0xFB50..0xFDFF,
+            in 0xFE70..0xFEFF,
+            -> true
+            else -> false
+        }
+    }
+
+internal fun hasRtl(text: String): Boolean =
+    text.any { ch ->
+        when (ch.code) {
+            in 0x0590..0x05FF,
+            in 0x0600..0x06FF,
+            in 0x0700..0x074F,
+            in 0x0780..0x07BF,
+            in 0x07C0..0x07FF,
+            in 0x0800..0x083F,
+            in 0x0840..0x085F,
+            in 0x08A0..0x08FF,
+            in 0xFB1D..0xFDFF,
+            in 0xFE70..0xFEFF,
+            -> true
+            else -> false
+        }
+    }
+
+internal data class YumaToken(
+    val text: String,
+    val startSec: Double,
+    val durSec: Double,
+    val isBackground: Boolean,
+    val isSpace: Boolean,
+)
+
+internal fun splitPartIntoTokens(
+    text: String,
+    startMs: Long,
+    endMs: Long,
+    isBackground: Boolean = false,
+): List<YumaToken> {
+    if (text.isEmpty()) return emptyList()
+    val chunks = ArrayList<Pair<StringBuilder, Boolean>>()
+    for (c in text) {
+        val ws = c.isWhitespace()
+        val last = chunks.lastOrNull()
+        if (last != null && last.second == ws) {
+            last.first.append(c)
+        } else {
+            chunks.add(StringBuilder().append(c) to ws)
+        }
+    }
+
+    val totalChars = chunks.filter { !it.second }.sumOf { it.first.length }
+    val durMs = (endMs - startMs).coerceAtLeast(0L).toDouble()
+    var cursor = 0
+
+    return chunks.map { (sb, isSpace) ->
+        val chunkText = sb.toString()
+        if (isSpace) {
+            YumaToken(
+                text = chunkText,
+                startSec = 0.0,
+                durSec = 0.0,
+                isBackground = isBackground,
+                isSpace = true,
+            )
+        } else {
+            val n = chunkText.length
+            val tokenStartMs: Double
+            val tokenEndMs: Double
+            if (totalChars == 0) {
+                tokenStartMs = startMs.toDouble()
+                tokenEndMs = startMs.toDouble()
+            } else {
+                tokenStartMs = (startMs + (durMs * cursor / totalChars).roundToLong()).toDouble()
+                tokenEndMs = (startMs + (durMs * (cursor + n) / totalChars).roundToLong()).toDouble()
+            }
+            cursor += n
+            YumaToken(
+                text = chunkText,
+                startSec = tokenStartMs / 1000.0,
+                durSec = (tokenEndMs - tokenStartMs).coerceAtLeast(0.0) / 1000.0,
+                isBackground = isBackground,
+                isSpace = false,
+            )
+        }
+    }
+}
+
+internal fun buildLineSyncedParts(
+    line: YumaLyricsLine,
+    staggerSec: Double = 0.05,
+): List<YumaLyricsWord> {
+    if (line.text.isEmpty()) return emptyList()
+    val chunks = ArrayList<Pair<StringBuilder, Boolean>>()
+    for (c in line.text) {
+        val ws = c.isWhitespace()
+        val last = chunks.lastOrNull()
+        if (last != null && last.second == ws) {
+            last.first.append(c)
+        } else {
+            chunks.add(StringBuilder().append(c) to ws)
+        }
+    }
+
+    val out = ArrayList<YumaLyricsWord>(chunks.size)
+    var wordIndex = 0
+    for ((sb, isWs) in chunks) {
+        val startMs = line.timeMs + (wordIndex * staggerSec * 1000.0).toLong()
+        out.add(
+            YumaLyricsWord(
+                text = sb.toString(),
+                startMs = startMs,
+                endMs = startMs,
+                isBackground = false,
+            ),
+        )
+        if (!isWs) {
+            wordIndex++
+        }
+    }
+    return out
+}
+
+internal data class WordLook(
+    val opacity: Float,
+    val start: Float,
+    val end: Float,
+    val glowRadiusPx: Float,
+    val glowAlpha: Float,
+)
+
+internal fun glowRadius(
+    elapsedSec: Double,
+    durSec: Double,
+    fromPx: Float,
+    ease: YumaCubicBezier,
+): Float {
+    if (elapsedSec < 0.0 || elapsedSec >= durSec || durSec <= 0.0) return 0f
+    return fromPx * (1f - ease.at((elapsedSec / durSec).toFloat()))
+}
+
+internal fun computeWordLook(
+    wordStartSec: Double,
+    wordDurSec: Double,
+    isLineSynced: Boolean,
+    isLong: Boolean,
+    tSec: Double,
+    isLive: Boolean,
+    exitSinceWallSec: Double?,
+    exitSongSec: Double,
+    glowFromPx: Float,
+    tokens: YumaLyricsTokens,
+): WordLook {
+    val timing = tokens.timing
+    val motion = tokens.motion
+    val visual = tokens.visual
+    val glowAlpha = if (isLong) visual.longGlowAlpha else visual.glowAlpha
+    val swipeStart = timing.swipeStart
+    val swipeEnd = timing.swipeEnd
+
+    if (exitSinceWallSec != null) {
+        if (exitSongSec < wordStartSec) {
+            return WordLook(0f, swipeStart.first, swipeEnd.first, 0f, glowAlpha)
+        }
+        val p = (exitSinceWallSec / timing.exitFadeSec.coerceAtLeast(0.01f)).toFloat().coerceIn(0f, 1f)
+        val opacity = lerpFloat(1f, 0f, motion.ease.at(p)).coerceIn(0f, 1f)
+        return WordLook(opacity, swipeStart.second, swipeEnd.second, 0f, glowAlpha)
+    }
+
+    if (!isLive) {
+        return WordLook(0f, swipeStart.first, swipeEnd.first, 0f, glowAlpha)
+    }
+
+    val elapsed = tSec - wordStartSec
+    if (elapsed < 0.0) {
+        return WordLook(0f, swipeStart.first, swipeEnd.first, 0f, glowAlpha)
+    }
+
+    val effectiveGlowFrom = if (glowAlpha < visual.glowInvisibleAlpha) 0f else glowFromPx
+
+    if (isLineSynced) {
+        val p = motion.ease.at((elapsed / timing.lineFadeSec.coerceAtLeast(0.01f)).toFloat())
+        val glow = glowRadius(elapsed, timing.glowMinSec.toDouble(), effectiveGlowFrom, motion.ease)
+        return WordLook(p, swipeStart.second, swipeEnd.second, glow, glowAlpha)
+    }
+
+    val d = max(wordDurSec, 0.0)
+    val sd = d * timing.swipeDurationRatio
+    val p = if (sd <= 0.0) {
+        1f
+    } else {
+        ((elapsed + d * timing.swipeLeadRatio) / sd).toFloat().coerceIn(0f, 1f)
+    }
+    val glowDur = max(d * timing.glowRatio, timing.glowMinSec.toDouble())
+    return WordLook(
+        opacity = 1f,
+        start = lerpFloat(swipeStart.first, swipeStart.second, p),
+        end = lerpFloat(swipeEnd.first, swipeEnd.second, p),
+        glowRadiusPx = glowRadius(elapsed, glowDur, effectiveGlowFrom, motion.ease),
+        glowAlpha = glowAlpha,
+    )
+}
+
+internal data class LetterWaveTiming(
+    val delaySec: Double,
+    val durationSec: Double,
+)
+
+internal fun letterWaves(
+    letterCount: Int,
+    wordDurSec: Double,
+    floatSec: Double,
+    timing: TimingTokens = TimingTokens(),
+    crestFraction: Float = 0.4f,
+): List<LetterWaveTiming> {
+    if (letterCount <= 0) return emptyList()
+    val sd = wordDurSec * timing.swipeDurationRatio
+    val lead = wordDurSec * timing.swipeLeadRatio
+    val rise = floatSec * crestFraction
+    val (sf, st) = timing.swipeStart.first.toDouble() to timing.swipeStart.second.toDouble()
+    val (ef, et) = timing.swipeEnd.first.toDouble() to timing.swipeEnd.second.toDouble()
+
+    return List(letterCount) { i ->
+        if (sd <= 0.0) {
+            LetterWaveTiming(0.0, floatSec)
+        } else {
+            val begin = (sd * (i.toDouble() / letterCount - ef) / (et - ef)).coerceIn(0.0, sd)
+            val finish = (sd * ((i + 1).toDouble() / letterCount - sf) / (st - sf)).coerceIn(0.0, sd)
+            val dur = max(finish - begin, 0.001)
+            val touched = begin - lead
+            val lit = touched + dur
+            if (lit - rise > touched) {
+                LetterWaveTiming(touched, (lit - touched) / crestFraction)
+            } else {
+                LetterWaveTiming(lit - rise, floatSec)
+            }
+        }
+    }
+}
+
+internal fun letterFloat(
+    elapsedSec: Double,
+    wave: LetterWaveTiming,
+    isLong: Boolean,
+    tokens: LetterWaveTokens,
+    easeInOut: YumaCubicBezier,
+    easeOut: YumaCubicBezier,
+): Pair<Float, Float> {
+    val rawP = (elapsedSec - wave.delaySec) / wave.durationSec.coerceAtLeast(0.001)
+    if (rawP < 0.0) return 0f to tokens.restScale
+    val p = min(rawP, 1.0).toFloat()
+    val peak = if (isLong) tokens.emphasis else 1f
+    val crest = tokens.crestFraction
+    return if (p < crest) {
+        val k = easeInOut.at(p / crest)
+        (tokens.crestEm * k) to lerpFloat(tokens.restScale, peak, k)
+    } else {
+        val k = easeOut.at((p - crest) / (1f - crest))
+        lerpFloat(tokens.crestEm, tokens.settleEm, k) to lerpFloat(peak, 1f, k)
+    }
+}
+
+internal fun wobble(
+    elapsedSec: Double,
+    tokens: WobbleTokens,
+    ease: YumaCubicBezier,
+    easeInOut: YumaCubicBezier,
+): Pair<Float, Float> {
+    val secs = tokens.secs.toDouble()
+    if (!tokens.enabled || elapsedSec < 0.0 || elapsedSec >= secs || secs <= 0.0) {
+        return 0f to 1f
+    }
+    val p = ease.at((elapsedSec / secs).toFloat())
+    return when {
+        p < 0.125f -> {
+            val k = p / 0.125f
+            (tokens.peakTranslateEm * k) to lerpFloat(1f, tokens.peakScaleX, k)
+        }
+        p < 0.75f -> {
+            val k = easeInOut.at((p - 0.125f) / 0.625f)
+            lerpFloat(tokens.peakTranslateEm, 0f, k) to lerpFloat(tokens.peakScaleX, 1f, k)
+        }
+        else -> 0f to 1f
+    }
+}
+
+internal fun wordBounce(
+    elapsedSec: Double,
+    wordDurSec: Double,
+    tokens: WordBounceTokens,
+): Pair<Float, Float> {
+    if (elapsedSec < 0.0) return 0f to 1f
+    val secs = (tokens.secs + max(wordDurSec, 0.0).toFloat() * tokens.durRatio).coerceAtLeast(0.01f)
+    val p = (elapsedSec / secs).toFloat().coerceAtMost(1f)
+    if (p >= 1f) return tokens.settleEm to 1f
+    val shape = if (tokens.spring) {
+        sin(p * PI.toFloat() * 1.5f) * (1f - p) * 1.4f
+    } else {
+        sin(p * PI.toFloat())
+    }
+    return (tokens.settleEm * p + tokens.liftEm * shape) to lerpFloat(1f, tokens.scale.coerceAtLeast(0.1f), max(shape, 0f))
+}
+
+internal fun scrollDurationSec(
+    relIndex: Int,
+    deltaPx: Float,
+    baseSecs: Double = 0.75,
+): Double {
+    val up = deltaPx < 0f
+    val above = (relIndex < 0 && !up) || (relIndex > 0 && up)
+    val i = abs(relIndex).toDouble()
+    val baseMs = baseSecs * 1000.0
+    return if (above) {
+        (baseMs + min(i, 6.0) * 20.0) / 1000.0
+    } else {
+        (baseMs + ln(i + 2.0) * 80.0 + (i + 1.0) * 20.0) / 1000.0
+    }
+}
+
+internal fun ladderStyle(table: List<LineDistanceStyle>, distance: Int): LineDistanceStyle {
+    if (table.isEmpty()) return LineDistanceStyle(alpha = 1f, blurFraction = 0f)
+    val idx = (distance - 1).coerceAtLeast(0)
+    return table.getOrElse(idx) { table.last() }
+}
+
+internal fun nearestAgent(lines: List<YumaLyricsLine>, index: Int): String? {
+    for (i in (index + 1) until lines.size) {
+        val line = lines[i]
+        if (!line.isInstrumental && line.agent != null) return line.agent
+    }
+    for (i in (index - 1) downTo 0) {
+        val line = lines[i]
+        if (!line.isInstrumental && line.agent != null) return line.agent
+    }
+    return null
+}
+
+fun insertInstrumentalBreaks(
+    lines: List<YumaLyricsLine>,
+    minGapMs: Long = TimingTokens().minInstrumentalGapMs,
+): List<YumaLyricsLine> {
+    if (lines.isEmpty() || minGapMs <= 0L) return lines
+    val out = ArrayList<YumaLyricsLine>(lines.size + 4)
+
+    val first = lines.first()
+    if (!first.isInstrumental && first.timeMs >= minGapMs) {
+        out.add(
+            YumaLyricsLine(
+                timeMs = 0L,
+                endTimeMs = first.timeMs,
+                text = "",
+                isInstrumental = true,
+            ),
+        )
+    }
+
+    for (i in lines.indices) {
+        val current = lines[i]
+        out.add(current)
+        val next = lines.getOrNull(i + 1) ?: continue
+        if (!current.isInstrumental && !next.isInstrumental) {
+            val gapMs = next.timeMs - current.endTimeMs
+            if (gapMs >= minGapMs) {
+                out.add(
+                    YumaLyricsLine(
+                        timeMs = current.endTimeMs,
+                        endTimeMs = next.timeMs,
+                        text = "",
+                        isInstrumental = true,
+                    ),
+                )
+            }
+        }
+    }
+    return out
+}
+
+internal data class ScrollTriggerEval(
+    val activeIndices: List<Int>,
+    val shouldScroll: Boolean,
+)
+
+internal fun evaluateScrollTrigger(
+    lines: List<YumaLyricsLine>,
+    positionMs: Long,
+    lastScrollActive: List<Int>,
+    timing: TimingTokens,
+    jumped: Boolean = false,
+    exitedUserScroll: Boolean = false,
+    hasInitialScroll: Boolean = true,
+): ScrollTriggerEval {
+    if (lines.isEmpty()) return ScrollTriggerEval(emptyList(), false)
+    val scrollTimeMs = positionMs + timing.scrollOffsetMs
+    val active = ArrayList<Int>(2)
+    var newLyric = jumped || exitedUserScroll || !hasInitialScroll
+    for (i in lines.indices) {
+        val line = lines[i]
+        val nextStart = lines.getOrNull(i + 1)?.timeMs ?: Long.MAX_VALUE
+        if (scrollTimeMs >= line.timeMs - timing.earlyScrollMs &&
+            (scrollTimeMs < nextStart || scrollTimeMs < line.endTimeMs)
+        ) {
+            active.add(i)
+            if (i !in lastScrollActive && scrollTimeMs >= line.timeMs) {
+                newLyric = true
+            }
+        }
+    }
+    return ScrollTriggerEval(activeIndices = active, shouldScroll = newLyric)
+}
+
+internal fun computeActiveLinesScrollTop(
+    lines: List<YumaLyricsLine>,
+    activeIndices: List<Int>,
+    scrollTimeMs: Long,
+    lineTops: FloatArray,
+    lineHeights: FloatArray,
+    anchorOffsetPx: Float,
+    viewportHeightPx: Float,
+    maxScrollTop: Float,
+    endingThresholdMs: Long,
+): Float {
+    if (lines.isEmpty() || lineTops.isEmpty() || lineHeights.isEmpty()) return 0f
+    val active = if (activeIndices.isEmpty()) listOf(0) else activeIndices
+    val sung = active.filterIndexed { k, idx ->
+        scrollTimeMs < lines[idx].endTimeMs - endingThresholdMs || k == active.lastIndex
+    }
+    val anchor = sung.lastOrNull { idx ->
+        lines[idx].timeMs <= scrollTimeMs && scrollTimeMs < lines[idx].endTimeMs
+    } ?: sung.lastOrNull { idx ->
+        lines[idx].timeMs <= scrollTimeMs
+    } ?: sung.first()
+
+    val first = sung.first()
+    val lastl = sung.last()
+    var centreSum = 0f
+    for (idx in sung) {
+        centreSum += lineTops[idx] + lineHeights[idx] * 0.5f
+    }
+    val centre = centreSum / sung.size.toFloat()
+
+    var top = centre - anchorOffsetPx
+    top = max(top, lineTops[lastl] + lineHeights[lastl] - viewportHeightPx)
+    top = min(top, min(lineTops[lastl], lineTops[first]))
+    top = max(top, lineTops[anchor] + lineHeights[anchor] - viewportHeightPx)
+    top = min(top, lineTops[anchor])
+    return top.coerceIn(0f, maxScrollTop)
+}

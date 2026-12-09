@@ -1,0 +1,6 @@
+{
+  "name": "YumaPlayer",
+  "description": "Open-source GPL-3.0 Android hybrid music player engineered with Media3, Dual-Deck Crossfade, EBU R128 normalization, Audio Lab DSP, and synced lyrics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

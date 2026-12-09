@@ -1,0 +1,301 @@
+/*
+ * YumaPlayer (2026) | Original work by MuwMix / GPL-3.0 License
+ */
+
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+@theme {
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-elevated: var(--bg-surface-elevated);
+  --color-accent: var(--accent);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color-scheme: dark;
+    overflow-anchor: none;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+    overflow-anchor: none;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--text-on-accent);
+  }
+}
+
+.doto-dot-grid {
+  background-image: radial-gradient(var(--dot-matrix) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.accent-transition {
+  transition:
+    color var(--transition-accent),
+    background-color var(--transition-accent),
+    border-color var(--transition-accent),
+    box-shadow var(--transition-accent),
+    transform var(--transition-fast);
+}
+
+/* Strict chrome-only backdrop blur (TopBar, FloatingMiniPlayer & MobilePlayerSheet ONLY) */
+.yds-chrome-blur {
+  backdrop-filter: blur(var(--blur-chrome));
+  -webkit-backdrop-filter: blur(var(--blur-chrome));
+}
+
+/* YDS 2.2 Segmented Group Helpers (22px outer / 5px inner / 1.5px gap) */
+.yds-segment-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-segment);
+}
+
+.yds-segment-row {
+  display: grid;
+  gap: var(--gap-segment);
+}
+
+.yds-seg-outer {
+  border-radius: var(--radius-segment-outer);
+}
+
+.yds-seg-inner {
+  border-radius: var(--radius-segment-inner);
+}
+
+.yds-seg-top {
+  border-radius: var(--radius-segment-outer) var(--radius-segment-outer)
+    var(--radius-segment-inner) var(--radius-segment-inner);
+}
+
+.yds-seg-mid {
+  border-radius: var(--radius-segment-inner);
+}
+
+.yds-seg-bottom {
+  border-radius: var(--radius-segment-inner) var(--radius-segment-inner)
+    var(--radius-segment-outer) var(--radius-segment-outer);
+}
+
+.yds-seg-left {
+  border-radius: var(--radius-segment-outer) var(--radius-segment-inner)
+    var(--radius-segment-inner) var(--radius-segment-outer);
+}
+
+.yds-seg-right {
+  border-radius: var(--radius-segment-inner) var(--radius-segment-outer)
+    var(--radius-segment-outer) var(--radius-segment-inner);
+}
+
+/* Frameless bottom + side edge fade for Yuma Hero portrait (with Safari/iOS WebKit composite prefix) */
+.yds-portrait-fade {
+  -webkit-mask-image:
+    linear-gradient(to bottom, black 58%, transparent 100%),
+    linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, black 58%, transparent 100%),
+    linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%);
+  mask-composite: intersect;
+}
+
+/* Smooth bottom fade for Immersive Mode cover artwork (mobile top bleed) */
+.yds-immersive-fade {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black 0%,
+    black 48%,
+    rgba(0, 0, 0, 0.65) 72%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    black 0%,
+    black 48%,
+    rgba(0, 0, 0, 0.65) 72%,
+    transparent 100%
+  );
+}
+
+/* Smooth right-edge fade for Desktop side-mounted Immersive Mode cover */
+.yds-immersive-fade-right {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black 0%,
+    black 50%,
+    rgba(0, 0, 0, 0.62) 76%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    black 0%,
+    black 50%,
+    rgba(0, 0, 0, 0.62) 76%,
+    transparent 100%
+  );
+}
+
+/* Safe-area bottom clearance for footer when FloatingMiniPlayer is pinned on mobile */
+.yds-footer-safe-pad {
+  padding-bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  .yds-footer-safe-pad {
+    padding-bottom: 4.5rem;
+  }
+}
+
+/* YumaPlayer lyrics viewport fade (topEdgeFadeDp = 40px, bottomEdgeFadeDp = 56px) */
+.yuma-lyrics-viewport {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    black 40px,
+    black calc(100% - 56px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    black 40px,
+    black calc(100% - 56px),
+    transparent 100%
+  );
+}
+
+/* MotionTokens: scaleSecs = 0.166s, opacityTransitionSecs = 0.2s, blurTransitionSecs = 0.2s */
+.yuma-lyrics-line {
+  transition:
+    transform 166ms cubic-bezier(0.25, 0.1, 0.25, 1),
+    opacity 200ms cubic-bezier(0.25, 0.1, 0.25, 1),
+    filter 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  will-change: transform, opacity, filter;
+}
+
+.yuma-lyrics-line:hover {
+  filter: blur(0px) !important;
+  opacity: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yuma-lyrics-line {
+    transition: none;
+  }
+}
+
+/* Smooth directional horizontal slide + crossfade when switching track covers */
+@keyframes yds-cover-enter-next {
+  from {
+    opacity: 0;
+    transform: translate3d(24%, 0, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes yds-cover-enter-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-24%, 0, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.yds-cover-enter-next {
+  animation: yds-cover-enter-next 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.yds-cover-enter-prev {
+  animation: yds-cover-enter-prev 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Hide scrollbars cleanly inside scrollers */
+.yds-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.yds-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tactile YDS 2.2 range slider */
+input[type="range"].yuma-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].yuma-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  border: 2px solid var(--bg-canvas);
+  box-shadow: 0 0 0 1px var(--accent-border);
+  transition:
+    transform var(--transition-fast),
+    background-color var(--transition-accent);
+}
+
+input[type="range"].yuma-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+input[type="range"].yuma-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  border: 2px solid var(--bg-canvas);
+  box-shadow: 0 0 0 1px var(--accent-border);
+  transition:
+    transform var(--transition-fast),
+    background-color var(--transition-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .yds-cover-enter-next,
+  .yds-cover-enter-prev {
+    animation: none;
+  }
+}

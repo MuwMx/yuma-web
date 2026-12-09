@@ -1,0 +1,127 @@
+/*
+ * YumaPlayer (2026) | Original work by MuwMix / GPL-3.0 License
+ */
+
+import { useEffect, useRef, useState } from "react";
+import { t } from "../locales/i18n";
+import { SplashConfig, type SplashShape } from "./splashConfig";
+import { SplashEngine } from "./splashPhysics";
+import { SplashRenderer } from "./splashRenderer";
+
+interface ConstellationIntroProps {
+  active: boolean;
+  shape: SplashShape;
+  onComplete: () => void;
+}
+
+export function ConstellationIntro({
+  active,
+  shape,
+  onComplete,
+}: ConstellationIntroProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [overlayOpacity, setOverlayOpacity] = useState(1);
+
+  useEffect(() => {
+    if (!active) return;
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      onComplete();
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    setOverlayOpacity(1);
+
+    const engine = new SplashEngine();
+    const renderer = new SplashRenderer();
+
+    const syncSize = (initialize: boolean) => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (initialize) {
+        engine.init(w, h, shape);
+      } else {
+        engine.resize(w, h);
+      }
+    };
+
+    syncSize(true);
+
+    const handleResize = () => syncSize(false);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onComplete();
+      }
+    };
+
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("keydown", handleKeyDown);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let finished = false;
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      engine.update(dt, now);
+      renderer.render(ctx, engine);
+
+      if (engine.currentPhase === "burst") {
+        const progress = Math.min(
+          1,
+          engine.phaseElapsedMs / SplashConfig.Timings.BURST_FULL_MS
+        );
+        setOverlayOpacity(Math.max(0, 1 - progress * 1.15));
+      }
+
+      if (engine.currentPhase === "idle" && !finished) {
+        finished = true;
+        onComplete();
+        return;
+      }
+
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [active, shape, onComplete]);
+
+  if (!active) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-label={t("brand_name")}
+      onClick={onComplete}
+      style={{ opacity: overlayOpacity }}
+      className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-[var(--bg-canvas)] transition-opacity duration-150"
+    >
+      <canvas ref={canvasRef} className="block h-full w-full" />
+      <div className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 font-mono text-xs tracking-widest text-[var(--text-muted)] uppercase">
+        {t("intro_skip_hint")}
+      </div>
+    </div>
+  );
+}

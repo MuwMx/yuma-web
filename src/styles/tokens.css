@@ -1,0 +1,122 @@
+/*
+ * YumaPlayer (2026) | Original work by MuwMix / GPL-3.0 License
+ * YDS 2.2 Design Tokens — single source of truth for colors, radii, gaps, blur, and motion.
+ */
+
+:root {
+  /* Core Canvas & Structural Surfaces (solid matte obsidian & graphite) */
+  --bg-canvas: #09090b;
+  --bg-surface: #111114;
+  --bg-surface-elevated: #17171b;
+  --bg-surface-hover: #202026;
+  --bg-chrome: rgba(11, 11, 14, 0.78);
+  --bg-mini-player: rgba(17, 17, 21, 0.86);
+  --bg-mobile-sheet: rgba(9, 9, 12, 0.9);
+  --bg-player-scrim: rgba(9, 9, 11, 0.72);
+  --bg-lightbox: rgba(6, 6, 8, 0.92);
+
+  /* Authentic Player Background Layer Tokens */
+  --player-base: #080808;
+  --player-gradient-mid: #101010;
+  --player-gradient-deep: #060606;
+  --player-lyrics-bottom: #121212;
+  --player-blur-radius: 56px;
+  --player-blur-tint: rgba(0, 0, 0, 0.35);
+  --player-lyrics-blur-tint: rgba(0, 0, 0, 0.45);
+  --player-glow-blur: 20px;
+  --player-glow-scrim-top: rgba(8, 8, 8, 0.85);
+  --player-glow-scrim-mid: rgba(8, 8, 8, 0.65);
+
+  /* Soft Accented Customization Sheet & Backdrop Tokens */
+  --bg-sheet-backdrop: rgba(4, 4, 6, 0.58);
+  --bg-custom-sheet: color-mix(in srgb, var(--accent) 16%, var(--bg-canvas));
+  --bg-custom-sheet-row: color-mix(in srgb, var(--accent) 9%, var(--bg-surface));
+  --bg-custom-sheet-row-active: color-mix(in srgb, var(--accent) 22%, var(--bg-surface-elevated));
+  --border-custom-sheet: color-mix(in srgb, var(--accent) 34%, var(--border-strong));
+
+  /* GooSwitch Metaball Tokens */
+  --goo-track-off: #101012;
+  --goo-track-on: color-mix(in srgb, var(--accent) 24%, #121214);
+  --goo-track-ring-on: color-mix(in srgb, var(--accent) 52%, transparent);
+  --goo-track-shadow-on: color-mix(in srgb, var(--accent) 44%, transparent);
+  --goo-knob-off: #f4f4f2;
+  --goo-led-off: rgba(0, 0, 0, 0.42);
+  --goo-led-on: #ffffff;
+  --spring-elastic: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-goo-tail: cubic-bezier(0.34, 1.8, 0.5, 1);
+
+  /* Hairline Borders & Dot Matrix */
+  --border-hairline: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --dot-matrix: rgba(255, 255, 255, 0.055);
+  --dot-led-off: rgba(255, 255, 255, 0.075);
+
+  /* Typography Ink Hierarchy */
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --text-on-accent: #fafafa;
+
+  /* Default Fallback Accent (updated dynamically from active cover via extractDominantColor) */
+  --accent-default: #e11d48;
+  --accent: var(--accent-default);
+  --accent-luminous: color-mix(in srgb, var(--accent) 48%, #ffffff);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 44%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 28%, transparent);
+  --accent-immersive-top: color-mix(in srgb, var(--accent) 34%, var(--bg-canvas));
+  --accent-immersive-mid: color-mix(in srgb, var(--accent) 14%, var(--bg-surface));
+
+  /* Custom Transport Capsule (cover-accented fill & border) & Desktop Side-Immersive Scrim */
+  --bg-transport-capsule: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.06));
+  --border-transport-capsule: color-mix(in srgb, var(--accent) 46%, rgba(255, 255, 255, 0.14));
+  --bg-immersive-bottom-scrim: linear-gradient(
+    180deg,
+    rgba(8, 8, 8, 0.04) 0%,
+    rgba(8, 8, 8, 0.36) 38%,
+    rgba(8, 8, 8, 0.86) 74%,
+    rgba(8, 8, 8, 0.96) 100%
+  );
+  --radius-morph-active: 8px;
+
+  /* Stardust Seekbar Tokens (cover-accented) */
+  --seekbar-track: rgba(255, 255, 255, 0.14);
+  --seekbar-fill-start: color-mix(in srgb, var(--accent) 42%, var(--player-base));
+  --seekbar-fill-mid: color-mix(in srgb, var(--accent) 82%, var(--text-primary) 12%);
+  --seekbar-fill-end: color-mix(in srgb, var(--accent) 55%, var(--text-primary) 45%);
+  --seekbar-crossfade-zone: color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, 0.24));
+  --seekbar-head-glow: color-mix(in srgb, var(--accent) 70%, var(--text-primary));
+
+  /* Typography Families (2+1: Display + Body + Tabular Mono) */
+  --font-display: "Doto", "JetBrains Mono", monospace;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* YDS 2.2 Geometry, Segmented Radii & Gaps */
+  --radius-none: 0px;
+  --radius-xs: 5px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-segment-outer: 22px;
+  --radius-segment-inner: 5px;
+  --gap-segment: 1.5px;
+  --radius-artwork: 24px;
+  --radius-mini-player: 28px;
+  --radius-full: 9999px;
+
+  /* Strict Chrome Blur Policy (applied ONLY to TopBar, FloatingMiniPlayer & MobilePlayerSheet) */
+  --blur-chrome: 22px;
+  --blur-cover-bg: 44px;
+
+  /* Lyrics Focus Tokens */
+  --lyrics-far-blur: 1.5px;
+  --lyrics-far-opacity: 0.35;
+  --lyrics-near-opacity: 0.62;
+
+  /* Elevation & Motion */
+  --shadow-deck: 0 28px 72px -28px rgba(0, 0, 0, 0.9);
+  --shadow-mini: 0 18px 48px -12px rgba(0, 0, 0, 0.85);
+  --transition-accent: 440ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}

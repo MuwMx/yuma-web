@@ -18,37 +18,37 @@ interface ShowcaseScreen {
 const SHOWCASE_SCREENS: readonly ShowcaseScreen[] = [
   {
     id: "home-hero",
-    src: "/assets/aistudio/Screenshot_20261209-140032_Yuma_Canary_87ea171c.png",
+    src: "assets/screenshots/screen-1.png",
     titleKey: "showcase_01_title",
     descKey: "showcase_01_desc",
   },
   {
     id: "home-feed",
-    src: "/assets/aistudio/Screenshot_20261209-140050_Yuma_Canary_2a4cc1e9.png",
+    src: "assets/screenshots/screen-2.png",
     titleKey: "showcase_02_title",
     descKey: "showcase_02_desc",
   },
   {
     id: "player-glow",
-    src: "/assets/aistudio/Screenshot_20261209-140106_Yuma_Canary_f9aba88c.png",
+    src: "assets/screenshots/screen-3.png",
     titleKey: "showcase_03_title",
     descKey: "showcase_03_desc",
   },
   {
     id: "player-immersive",
-    src: "/assets/aistudio/Screenshot_20261209-140111_Yuma_Canary_1afc7f59.png",
+    src: "assets/screenshots/screen-4.png",
     titleKey: "showcase_04_title",
     descKey: "showcase_04_desc",
   },
   {
     id: "better-lyrics",
-    src: "/assets/aistudio/Screenshot_20261209-140118_Yuma_Canary_9167bd87.png",
+    src: "assets/screenshots/screen-5.png",
     titleKey: "showcase_05_title",
     descKey: "showcase_05_desc",
   },
   {
     id: "live-queue",
-    src: "/assets/aistudio/Screenshot_20261209-140128_Yuma_Canary_1954b09a.png",
+    src: "assets/screenshots/screen-6.png",
     titleKey: "showcase_06_title",
     descKey: "showcase_06_desc",
   },

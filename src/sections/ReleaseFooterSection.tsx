@@ -12,7 +12,7 @@ import { t } from "../locales/i18n";
 import { RELEASES_URL, REPO_URL } from "./TopBar";
 
 const LICENSE_URL = "https://github.com/MuwMx/YumaPlayer/blob/main/LICENSE";
-const YUMA_CHIBI_WAVE_SRC = "/assets/aistudio/____________d4f9d7a2.png";
+const YUMA_CHIBI_WAVE_SRC = "assets/mascot/chibi-wave.png";
 
 interface ReleaseFooterSectionProps {
   onActionClick: () => void;

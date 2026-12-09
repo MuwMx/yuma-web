@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ScrollReveal } from "../components/ui/ScrollReveal";
 import { t, type LocaleKey } from "../locales/i18n";
 
-const YUMA_CHIBI_IDEA_SRC = "/assets/aistudio/____________139d5d21.png";
+const YUMA_CHIBI_IDEA_SRC = "assets/mascot/chibi-idea.png";
 
 interface FaqItem {
   id: string;

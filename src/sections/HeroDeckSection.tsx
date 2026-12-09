@@ -13,7 +13,7 @@ import { t, type LocaleKey } from "../locales/i18n";
 import type { SplashShape } from "../splash/splashConfig";
 import { RELEASES_URL, REPO_URL } from "./TopBar";
 
-const YUMA_PORTRAIT_SRC = "/assets/aistudio/n_b_5cc2196e.png";
+const YUMA_PORTRAIT_SRC = "assets/mascot/hero-portrait.png";
 
 export type ReplayIntroShape = SplashShape;
 

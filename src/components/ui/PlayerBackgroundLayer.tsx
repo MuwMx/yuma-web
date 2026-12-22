@@ -3,6 +3,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { getBlurredCoverUrl } from "../../utils/blurCoverTexture";
 import {
   lerpRgb,
   rgbTupleToCss,
@@ -31,6 +32,38 @@ const CHARCOAL_BASE: RgbTuple = { r: 8, g: 8, b: 8 };
 const MID_BASE: RgbTuple = { r: 16, g: 16, b: 16 };
 const DEEP_BASE: RgbTuple = { r: 6, g: 6, b: 6 };
 const LAYER_FADE_MS = 500;
+
+/**
+ * Resolves a pre-blurred offscreen canvas texture when Blur mode is mounted.
+ * Falls back cleanly to null (showing adaptive gradient underneath) when no
+ * cover exists or when CORS blocks canvas extraction.
+ */
+function useBlurredCoverTexture(coverUrl: string | undefined, enabled: boolean) {
+  const [resolved, setResolved] = useState<{
+    source: string | undefined;
+    url: string | null;
+  }>({ source: undefined, url: null });
+
+  useEffect(() => {
+    if (!enabled || !coverUrl) {
+      setResolved({ source: coverUrl, url: null });
+      return;
+    }
+
+    let cancelled = false;
+    void getBlurredCoverUrl(coverUrl).then((blurredUrl) => {
+      if (!cancelled) {
+        setResolved({ source: coverUrl, url: blurredUrl });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [coverUrl, enabled]);
+
+  return resolved.source === coverUrl ? resolved.url : null;
+}
 
 /**
  * Keeps a background layer mounted only while active or fading out (500ms),
@@ -79,10 +112,10 @@ function buildGradientCss(tones: AmbientToneSet, glowEnabled: boolean): string {
 
 /**
  * Independent, resource-aware background layer switcher:
- * - Only the active backdrop layer (Gradient | Live Canvas | Blur) + optional Immersive
- *   overlay stay mounted; inactive layers fade out cleanly over 500ms and unmount
- *   completely so hidden blur/canvas layers consume zero GPU/CPU.
- * - Regular Gradient crossfades smoothly between tracks whenever tones change.
+ * - Only the active backdrop layer (Gradient | Live Canvas | Offscreen Blur) + optional
+ *   Immersive overlay stay mounted; inactive layers fade out cleanly over 500ms and unmount.
+ * - Blur mode renders a pre-blurred offscreen canvas texture over an adaptive gradient base
+ *   so Android Chrome 3x DPR, Safari, GitHub Pages, and coverless local tracks stay consistent.
  */
 export function PlayerBackgroundLayer({
   customization,
@@ -136,6 +169,8 @@ export function PlayerBackgroundLayer({
   const blurLayer = useLayerPresence(
     isLyricsOverlay ? isBlurBackgroundEnabled : activeBaseMode === "blur"
   );
+  const blurredCoverUrl = useBlurredCoverTexture(coverUrl, blurLayer.mounted);
+
   const showImmersiveCanvas = isCanvasEnabled && Boolean(canvasVideoUrl);
   const showImmersiveCover =
     !isLyricsOverlay &&
@@ -201,12 +236,12 @@ export function PlayerBackgroundLayer({
             className="absolute inset-0 transition-opacity duration-500"
             style={{ opacity: blurLayer.visible ? 1 : 0 }}
           >
-            {coverUrl && (
+            {blurredCoverUrl && (
               <img
-                src={coverUrl}
+                key={blurredCoverUrl}
+                src={blurredCoverUrl}
                 alt=""
-                className="h-full w-full scale-110 object-cover"
-                style={{ filter: "blur(var(--player-blur-radius))" }}
+                className="h-full w-full scale-105 object-cover"
               />
             )}
             <div className="absolute inset-0 bg-[var(--player-lyrics-blur-tint)]" />
@@ -264,19 +299,23 @@ export function PlayerBackgroundLayer({
         </div>
       )}
 
-      {/* Independent Layer 2: Blurred Cover Backdrop (mounts only when Blur theme is active, unmounts GPU filter when off) */}
+      {/* Independent Layer 2: Pre-Blurred Offscreen Canvas Backdrop + Adaptive Gradient Fallback */}
       {blurLayer.mounted && (
         <div
           className="absolute inset-0 transition-opacity duration-500"
           style={{ opacity: blurLayer.visible ? 1 : 0 }}
         >
-          {coverUrl && (
+          {/* Adaptive gradient base guarantees rich color while blur prepares or when cover is absent/CORS-blocked */}
+          <div
+            className="absolute inset-0"
+            style={{ background: gradientStack.curr }}
+          />
+          {blurredCoverUrl && (
             <img
-              key={trackKey ?? coverUrl}
-              src={coverUrl}
+              key={blurredCoverUrl}
+              src={blurredCoverUrl}
               alt=""
-              className="h-full w-full scale-115 object-cover"
-              style={{ filter: "blur(var(--player-blur-radius))" }}
+              className="absolute inset-0 h-full w-full scale-105 object-cover"
             />
           )}
           <div className="absolute inset-0 bg-[var(--player-blur-tint)]" />

@@ -62,8 +62,8 @@
 
 /* Strict chrome-only backdrop blur (TopBar, FloatingMiniPlayer & MobilePlayerSheet ONLY) */
 .yds-chrome-blur {
-  backdrop-filter: blur(var(--blur-chrome));
   -webkit-backdrop-filter: blur(var(--blur-chrome));
+  backdrop-filter: blur(var(--blur-chrome));
 }
 
 /* YDS 2.2 Segmented Group Helpers (22px outer / 5px inner / 1.5px gap) */

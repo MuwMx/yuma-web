@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 
 export type AmbientPreset =
+  | "particles"
   | "pixel-snow"
   | "aurora-snow"
   | "aurora-field"
@@ -12,6 +13,7 @@ export type AmbientPreset =
   | "off";
 
 export const AMBIENT_PRESETS: readonly AmbientPreset[] = [
+  "particles",
   "aurora-snow",
   "pixel-snow",
   "aurora-field",
@@ -62,6 +64,10 @@ function rgba(c: Rgb, a: number): string {
   return `rgba(${c.r}, ${c.g}, ${c.b}, ${Math.max(0, Math.min(1, a)).toFixed(3)})`;
 }
 
+/**
+ * Secondary Yuma Canvas backdrop presets (Aurora + Snow, Pixel Snow, Aurora Field, Dot Grid).
+ * When preset === "particles", the single persistent ParticleEngine canvas renders seamlessly instead.
+ */
 export function AmbientBackdrop({
   preset,
   accentRevision,
@@ -69,6 +75,8 @@ export function AmbientBackdrop({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    if (preset === "off" || preset === "particles") return;
+
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -94,21 +102,18 @@ export function AmbientBackdrop({
 
     syncSize();
 
-    if (preset === "off") {
-      ctx.clearRect(0, 0, width, height);
-      return;
-    }
-
     let accentRgb = readCssRgb("--accent", { r: 225, g: 29, b: 56 });
     let inkRgb = readCssRgb("--text-primary", { r: 244, g: 244, b: 245 });
 
-    // Re-read computed tokens slightly after accent transitions settle
     const colorRefreshTimer = window.setTimeout(() => {
       accentRgb = readCssRgb("--accent", accentRgb);
       inkRgb = readCssRgb("--text-primary", inkRgb);
     }, 60);
 
-    const flakeCount = Math.min(90, Math.max(40, Math.floor((width * height) / 22000)));
+    const flakeCount = Math.min(
+      90,
+      Math.max(40, Math.floor((width * height) / 22000))
+    );
     const flakes: SnowFlake[] = Array.from({ length: flakeCount }, (_, idx) => ({
       x: Math.random() * width,
       y: Math.random() * height,
@@ -203,7 +208,6 @@ export function AmbientBackdrop({
       }
     };
 
-    // Single static render when user prefers reduced motion
     if (prefersReduced) {
       renderFrame(0, 1.2);
       return () => window.clearTimeout(colorRefreshTimer);
@@ -257,7 +261,7 @@ export function AmbientBackdrop({
     };
   }, [accentRevision, preset]);
 
-  if (preset === "off") return null;
+  if (preset === "off" || preset === "particles") return null;
 
   return (
     <canvas

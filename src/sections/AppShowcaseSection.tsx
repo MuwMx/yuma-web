@@ -247,10 +247,10 @@ export function AppShowcaseSection({ onInteract }: AppShowcaseSectionProps) {
       : null;
 
   return (
-    <section id="showcase" className="relative z-10 py-16 sm:py-20">
+    <section id="showcase" className="relative z-10 py-12 sm:py-20">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <ScrollReveal className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-3">
+        <ScrollReveal className="mb-6 flex flex-col gap-3 sm:mb-10">
+          <div className="space-y-2.5 sm:space-y-3">
             <p className="accent-transition font-mono text-xs font-medium tracking-[0.2em] text-[var(--accent)] uppercase">
               {t("showcase_kicker")}
             </p>
@@ -260,24 +260,20 @@ export function AppShowcaseSection({ onInteract }: AppShowcaseSectionProps) {
             >
               {t("showcase_title")}
             </h2>
-            <p className="max-w-2xl font-sans text-base leading-relaxed text-[var(--text-secondary)]">
+            <p className="max-w-2xl font-sans text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
               {t("showcase_subtitle")}
             </p>
           </div>
-
-          <p className="font-mono text-[11px] tracking-wider text-[var(--text-muted)] uppercase md:hidden">
-            {t("showcase_swipe_hint")}
-          </p>
         </ScrollReveal>
 
-        {/* Mobile: horizontal snap-scroll strip; Tablet/Desktop: 3x2 matte gallery with true 650ms wave reveal */}
-        <div className="yds-no-scrollbar -mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0 md:pb-0">
+        {/* Native 2-column grid on mobile (no inner scroll box, full uncropped screens) and 3x2 wave gallery on desktop */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:gap-6">
           {SHOWCASE_SCREENS.map((screen, idx) => {
             const isShown = revealed[idx];
             const delayMs = isShown
               ? isGridLayout
                 ? (idx % 3) * STAGGER_MS
-                : 0
+                : (idx % 2) * 70
               : 0;
 
             return (
@@ -288,10 +284,10 @@ export function AppShowcaseSection({ onInteract }: AppShowcaseSectionProps) {
                 }}
                 data-showcase-idx={idx}
                 style={{ transitionDelay: `${delayMs}ms` }}
-                className={`w-[72vw] max-w-[268px] shrink-0 snap-center will-change-transform transition-[transform,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:w-auto md:max-w-none ${
+                className={`will-change-transform transition-[transform,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isShown
                     ? "translate-y-0 scale-100 opacity-100"
-                    : "translate-y-14 scale-[0.97] opacity-0"
+                    : "translate-y-8 scale-[0.97] opacity-0 md:translate-y-14"
                 }`}
               >
                 <button
@@ -300,22 +296,22 @@ export function AppShowcaseSection({ onInteract }: AppShowcaseSectionProps) {
                     onInteract(1.06);
                     setLightboxIdx(idx);
                   }}
-                  className="group accent-transition active:translate-y-[1px] flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-[var(--radius-segment-outer)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 text-left transition-all hover:border-[var(--border-strong)]"
+                  className="group accent-transition active:translate-y-[1px] flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 text-left transition-all hover:border-[var(--border-strong)] md:rounded-[var(--radius-segment-outer)] md:p-3"
                 >
-                  <div className="relative w-full overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                  <div className="relative w-full overflow-hidden rounded-[var(--radius-sm)] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] md:rounded-[var(--radius-md)]">
                     <img
                       src={screen.src}
                       alt={t(screen.titleKey)}
                       loading="lazy"
-                      className="block aspect-[9/19.5] w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02] select-none"
+                      className="block h-auto w-full transition-transform duration-300 group-hover:scale-[1.02] select-none"
                     />
                   </div>
 
-                  <div className="mt-3.5 space-y-1 px-1 pb-1">
-                    <p className="font-sans text-sm font-bold tracking-tight text-[var(--text-primary)]">
+                  <div className="mt-2.5 flex-1 space-y-1 px-0.5 pb-0.5 md:mt-3.5 md:px-1 md:pb-1">
+                    <p className="font-sans text-xs leading-snug font-bold tracking-tight text-[var(--text-primary)] md:text-sm">
                       {t(screen.titleKey)}
                     </p>
-                    <p className="font-sans text-xs leading-relaxed text-[var(--text-secondary)]">
+                    <p className="font-sans text-[11px] leading-snug text-[var(--text-secondary)] md:text-xs md:leading-relaxed">
                       {t(screen.descKey)}
                     </p>
                   </div>

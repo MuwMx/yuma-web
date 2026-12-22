@@ -152,7 +152,7 @@ export function ReleaseFooterSection({
                         className="whitespace-nowrap"
                       >
                         <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>Telegram</span>
+                        <span>{t("cta_community")}</span>
                       </DotButton>
 
                       <DotButton

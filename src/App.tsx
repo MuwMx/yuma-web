@@ -38,10 +38,12 @@ export default function App() {
   const prevTrackIndexRef = useRef<number>(deck.activeIndex);
 
   const [introActive, setIntroActive] = useState(true);
-  const [introShape, setIntroShape] = useState<SplashShape>("lightning");
-  const [replayShape, setReplayShape] = useState<ReplayIntroShape>("lightning");
+  const [revealSettled, setRevealSettled] = useState(false);
+  const [introShape, setIntroShape] = useState<SplashShape>("ring");
+  const [replayShape, setReplayShape] = useState<ReplayIntroShape>("ring");
+  const [replayToken, setReplayToken] = useState(0);
   const [ambientPreset, setAmbientPreset] =
-    useState<AmbientPreset>("aurora-snow");
+    useState<AmbientPreset>("particles");
   const [customization, setCustomization] = useState<PlayerCustomizationState>(
     DEFAULT_PLAYER_CUSTOMIZATION
   );
@@ -119,9 +121,31 @@ export default function App() {
     setIntroActive(false);
   }, []);
 
+  // Remove transform after the whole-tree upward glide settles so sticky TopBar stays native
+  useEffect(() => {
+    if (introActive) {
+      setRevealSettled(false);
+      return;
+    }
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setRevealSettled(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setRevealSettled(true);
+    }, 860);
+    return () => window.clearTimeout(timer);
+  }, [introActive]);
+
   const handleReplayIntro = useCallback((shape: ReplayIntroShape) => {
     setReplayShape(shape);
     setIntroShape(shape);
+    setAmbientPreset("particles");
+    setReplayToken((prev) => prev + 1);
+    setRevealSettled(false);
     setIntroActive(true);
   }, []);
 
@@ -200,61 +224,80 @@ export default function App() {
       />
 
       <ConstellationIntro
-        active={introActive}
+        introActive={introActive}
+        visible={ambientPreset === "particles"}
         shape={introShape}
-        onComplete={handleIntroComplete}
+        replayToken={replayToken}
+        accentRevision={accentRevision}
+        onReveal={handleIntroComplete}
       />
 
-      <TopBar onNavClick={() => deck.triggerClick(1)} />
+      <div
+        className={
+          introActive
+            ? "pointer-events-none relative z-10 translate-y-[90px] opacity-0 transition-opacity duration-200 will-change-[translate,opacity]"
+            : revealSettled
+              ? "relative z-10 opacity-100"
+              : "relative z-10 translate-y-0 opacity-100 transition-[translate,opacity] duration-[800ms] ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[translate,opacity]"
+        }
+      >
+        <TopBar onNavClick={() => deck.triggerClick(1)} />
 
-      <main className="relative z-10">
-        <HeroDeckSection
-          replayShape={replayShape}
-          ambientPreset={ambientPreset}
-          isPlaying={deck.isPlaying}
-          onSelectAmbientPreset={setAmbientPreset}
-          onSelectReplayShape={setReplayShape}
-          onReplayIntro={handleReplayIntro}
-          onOpenMobilePlayer={handleOpenMobilePlayerFromHero}
-          onActionClick={deck.triggerClick}
+        <main className="relative z-10">
+          <HeroDeckSection
+            replayShape={replayShape}
+            ambientPreset={ambientPreset}
+            isPlaying={deck.isPlaying}
+            onSelectAmbientPreset={setAmbientPreset}
+            onSelectReplayShape={setReplayShape}
+            onReplayIntro={handleReplayIntro}
+            onOpenMobilePlayer={handleOpenMobilePlayerFromHero}
+            onActionClick={deck.triggerClick}
+          />
+
+          <DesktopPlayerSection
+            sectionRef={desktopPlayerRef}
+            deck={deck}
+            slideDirection={slideDirection}
+            customization={customization}
+            tones={ambientTones}
+            introActive={introActive}
+            onToggleCustomization={handleToggleCustomization}
+            onCoverColorExtracted={handleCoverColorExtracted}
+          />
+
+          <AppShowcaseSection onInteract={deck.triggerClick} />
+
+          <FaqSection onToggleItem={() => deck.triggerClick(1.04)} />
+
+          <ReleaseFooterSection onActionClick={() => deck.triggerClick(1.1)} />
+        </main>
+      </div>
+
+      <div
+        className={`relative z-40 transition-opacity duration-500 ease-out ${
+          introActive ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
+      >
+        <FloatingMiniPlayer
+          visibleMobile={showMobileMiniPlayer}
+          visibleDesktop={showDesktopMiniPlayer}
+          mobileSheetOpen={mobileSheetOpen}
+          deck={deck}
+          onOpenMobileSheet={() => setMobileSheetOpen(true)}
+          onCoverColorExtracted={handleCoverColorExtracted}
         />
 
-        <DesktopPlayerSection
-          sectionRef={desktopPlayerRef}
+        <MobilePlayerSheet
+          open={mobileSheetOpen}
           deck={deck}
           slideDirection={slideDirection}
           customization={customization}
           tones={ambientTones}
-          introActive={introActive}
           onToggleCustomization={handleToggleCustomization}
-          onCoverColorExtracted={handleCoverColorExtracted}
+          onClose={() => setMobileSheetOpen(false)}
         />
-
-        <AppShowcaseSection onInteract={deck.triggerClick} />
-
-        <FaqSection onToggleItem={() => deck.triggerClick(1.04)} />
-
-        <ReleaseFooterSection onActionClick={() => deck.triggerClick(1.1)} />
-      </main>
-
-      <FloatingMiniPlayer
-        visibleMobile={showMobileMiniPlayer}
-        visibleDesktop={showDesktopMiniPlayer}
-        mobileSheetOpen={mobileSheetOpen}
-        deck={deck}
-        onOpenMobileSheet={() => setMobileSheetOpen(true)}
-        onCoverColorExtracted={handleCoverColorExtracted}
-      />
-
-      <MobilePlayerSheet
-        open={mobileSheetOpen}
-        deck={deck}
-        slideDirection={slideDirection}
-        customization={customization}
-        tones={ambientTones}
-        onToggleCustomization={handleToggleCustomization}
-        onClose={() => setMobileSheetOpen(false)}
-      />
+      </div>
     </div>
   );
 }
